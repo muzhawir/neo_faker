@@ -122,14 +122,14 @@ defmodule NeoFaker.InternetTest do
 
     test "raises NimbleOptions.ValidationError when type: :custom and :domain_name is not a string" do
       assert_raise NimbleOptions.ValidationError,
-                   ~r/invalid value for :domain_name option: expected string/,
+                   ~r/invalid value for :domain_name option: expected a non-empty string/,
                    fn ->
                      Internet.domain_name(type: :custom, domain_name: 42)
                    end
     end
 
-    test "raises ArgumentError when type: :custom and :domain_name is an empty string" do
-      assert_raise ArgumentError, ~r/Invalid :domain_name/, fn ->
+    test "raises NimbleOptions.ValidationError when type: :custom and :domain_name is an empty string" do
+      assert_raise NimbleOptions.ValidationError, ~r/expected a non-empty string/, fn ->
         Internet.domain_name(type: :custom, domain_name: "")
       end
     end
@@ -199,14 +199,14 @@ defmodule NeoFaker.InternetTest do
 
     test "raises NimbleOptions.ValidationError when domain_type: :custom and :domain_name is not a string" do
       assert_raise NimbleOptions.ValidationError,
-                   ~r/invalid value for :domain_name option: expected string/,
+                   ~r/invalid value for :domain_name option: expected a non-empty string/,
                    fn ->
                      Internet.email(domain_type: :custom, domain_name: :not_a_string)
                    end
     end
 
-    test "raises ArgumentError when domain_type: :custom and :domain_name is an empty string" do
-      assert_raise ArgumentError, ~r/Invalid :domain_name/, fn ->
+    test "raises NimbleOptions.ValidationError when domain_type: :custom and :domain_name is an empty string" do
+      assert_raise NimbleOptions.ValidationError, ~r/expected a non-empty string/, fn ->
         Internet.email(domain_type: :custom, domain_name: "")
       end
     end
@@ -237,6 +237,19 @@ defmodule NeoFaker.InternetTest do
 
     test "returns a valid IPv4 address" do
       assert_valid_ipv4(Internet.ipv4())
+    end
+
+    test "can reach every first octet that has public addresses" do
+      NeoFaker.seed(2024)
+
+      seen =
+        MapSet.new(1..60_000, fn _ ->
+          Internet.ipv4() |> String.split(".") |> hd() |> String.to_integer()
+        end)
+
+      expected = MapSet.new(Enum.to_list(1..223) -- [10, 127])
+
+      assert MapSet.difference(expected, seen) == MapSet.new()
     end
 
     # -------------------------------------------------------------------------
@@ -460,8 +473,8 @@ defmodule NeoFaker.InternetTest do
       assert String.match?(ip, ~r/^([0-9A-F]{1,4}:){7}[0-9A-F]{1,4}$/)
     end
 
-    test "returns an IPv6 address in lowercase when uppercase: false" do
-      ip = Internet.ipv6(uppercase: false)
+    test "returns an IPv6 address in lowercase when case: :lower" do
+      ip = Internet.ipv6(case: :lower)
 
       assert String.match?(ip, ~r/^([0-9a-f]{1,4}:){7}[0-9a-f]{1,4}$/)
     end
@@ -473,6 +486,18 @@ defmodule NeoFaker.InternetTest do
     end
   end
 
+  describe "case option" do
+    test "ipv6/1 and mac_address/1 reject the removed :uppercase option" do
+      assert_raise NimbleOptions.ValidationError, fn -> Internet.ipv6(uppercase: false) end
+      assert_raise NimbleOptions.ValidationError, fn -> Internet.mac_address(uppercase: false) end
+    end
+
+    test "ipv6/1 and mac_address/1 reject an unknown case" do
+      assert_raise NimbleOptions.ValidationError, fn -> Internet.ipv6(case: :title) end
+      assert_raise NimbleOptions.ValidationError, fn -> Internet.mac_address(case: :title) end
+    end
+  end
+
   describe "mac_address/1" do
     test "returns a MAC address in uppercase by default" do
       mac = Internet.mac_address()
@@ -480,8 +505,8 @@ defmodule NeoFaker.InternetTest do
       assert String.match?(mac, ~r/^([0-9A-F]{2}:){5}[0-9A-F]{2}$/)
     end
 
-    test "returns a MAC address in lowercase when uppercase: false" do
-      mac = Internet.mac_address(uppercase: false)
+    test "returns a MAC address in lowercase when case: :lower" do
+      mac = Internet.mac_address(case: :lower)
 
       assert String.match?(mac, ~r/^([0-9a-f]{2}:){5}[0-9a-f]{2}$/)
     end
@@ -577,14 +602,14 @@ defmodule NeoFaker.InternetTest do
 
     test "raises NimbleOptions.ValidationError when domain_type: :custom and :domain_name is not a string" do
       assert_raise NimbleOptions.ValidationError,
-                   ~r/invalid value for :domain_name option: expected string/,
+                   ~r/invalid value for :domain_name option: expected a non-empty string/,
                    fn ->
                      Internet.url(domain_type: :custom, domain_name: ["not", "a", "string"])
                    end
     end
 
-    test "raises ArgumentError when domain_type: :custom and :domain_name is an empty string" do
-      assert_raise ArgumentError, ~r/Invalid :domain_name/, fn ->
+    test "raises NimbleOptions.ValidationError when domain_type: :custom and :domain_name is an empty string" do
+      assert_raise NimbleOptions.ValidationError, ~r/expected a non-empty string/, fn ->
         Internet.url(domain_type: :custom, domain_name: "")
       end
     end
@@ -663,8 +688,14 @@ defmodule NeoFaker.InternetTest do
       assert slugs |> Enum.uniq() |> length() > 1
     end
 
-    test "raises FunctionClauseError for a non-positive word count" do
-      assert_raise FunctionClauseError, fn -> Internet.slug(0) end
+    test "raises ArgumentError for a non-positive or non-integer word count" do
+      assert_raise ArgumentError, ~r/word_count must be a positive integer/, fn ->
+        Internet.slug(0)
+      end
+
+      assert_raise ArgumentError, ~r/word_count must be a positive integer/, fn ->
+        Internet.slug(Enum.random(["3"]))
+      end
     end
   end
 
@@ -679,14 +710,65 @@ defmodule NeoFaker.InternetTest do
       end
     end
 
-    test "DomainGenerator.generate_popular_domain_name/1 covers every branch" do
+    test "DomainGenerator.popular/1 covers every branch" do
       for type <- [:all, :ecommerce, :email, :search, :social] do
-        assert is_binary(DomainGenerator.generate_popular_domain_name(type))
+        assert is_binary(DomainGenerator.popular(type))
+      end
+    end
+  end
+
+  describe "options that require another option" do
+    test "ipv4/1 rejects :class without private: true" do
+      assert_raise NimbleOptions.ValidationError, ~r/option :class requires private: true/, fn ->
+        Internet.ipv4(class: :a)
+      end
+
+      assert_raise NimbleOptions.ValidationError, ~r/requires private: true/, fn ->
+        Internet.ipv4(private: false, class: :b)
+      end
+    end
+
+    test "ipv4/1 accepts :class with private: true, and an explicit nil :class" do
+      assert String.starts_with?(Internet.ipv4(private: true, class: :a), "10.")
+      assert is_binary(Internet.ipv4(class: nil))
+    end
+
+    test "username/1 and email/1 reject :number_range without number: true" do
+      assert_raise NimbleOptions.ValidationError,
+                   ~r/option :number_range requires number: true/,
+                   fn ->
+                     Internet.username(number_range: 1..5)
+                   end
+
+      assert_raise NimbleOptions.ValidationError,
+                   ~r/option :number_range requires number: true/,
+                   fn ->
+                     Internet.email(number_range: 1..5)
+                   end
+    end
+
+    test "email/1 forwards :number_range to the username when number: true" do
+      for _ <- 1..20 do
+        [username, _domain] = String.split(Internet.email(number: true, number_range: 7..7), "@")
+
+        assert String.ends_with?(username, "7")
       end
     end
   end
 
   describe "username/1 option validation" do
+    test "raises NimbleOptions.ValidationError for an empty number_range" do
+      assert_raise NimbleOptions.ValidationError, ~r/expected a non-empty range/, fn ->
+        Internet.username(number: true, number_range: 5..1//1)
+      end
+    end
+
+    test "appends the number with the same joiner as the words" do
+      for _ <- 1..20 do
+        assert Internet.username(joiner: :dot, number: true) =~ ~r/^[a-z0-9]+\.[a-z0-9]+\.\d+$/
+      end
+    end
+
     test "raises NimbleOptions.ValidationError for an unknown joiner" do
       assert_raise NimbleOptions.ValidationError, fn -> Internet.username(joiner: :space) end
     end
@@ -715,7 +797,7 @@ defmodule NeoFaker.InternetTest do
     end
 
     test "compressed lowercase notation is honoured" do
-      ip = Internet.ipv6(compressed: true, uppercase: false)
+      ip = Internet.ipv6(compressed: true, case: :lower)
 
       assert String.match?(ip, ~r/^[0-9a-f:]+$/)
     end

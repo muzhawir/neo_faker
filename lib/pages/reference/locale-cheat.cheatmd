@@ -1,13 +1,13 @@
-# Locale Cheat Sheet
+# Locale Cheatsheet
 
-A quick reference for every locale-exclusive generator function, grouped by locale. These cover
-country-specific formats that don't fit a shared `:locale` option. A US Social Security Number,
-for example, has no Indonesian equivalent to fall back to. See
-[Supported Locales](locales.html#locale-exclusive-generators) for background. For the
-general-purpose domain generators (Address, Person, Blood, and so on), see the
-[Cheat Sheet](cheat.html).
+Every locale-exclusive generator, grouped by locale. These cover country-specific formats
+that do not fit a shared `:locale` option: a US Social Security Number, for example, has no
+Indonesian equivalent. See [Locales](locales.html#locale-exclusive-generators) for
+background, and the [Cheatsheet](cheat.html) for the general-purpose generators.
 
-## English (US) - Default
+Generated values are random, so the results shown are examples only.
+
+## English (US)
 
 {: .col-2}
 
@@ -26,12 +26,12 @@ iex> NeoFaker.Locales.EnUs.Person.ssn()
 
 ```elixir
 iex> NeoFaker.Locales.IdId.Person.nik()
-"7645504903500640"
+"3273014903950042"
 ```
 
 ### [`NeoFaker.Locales.IdId.Person.npwp()`](`NeoFaker.Locales.IdId.Person.npwp/0`)
 
 ```elixir
 iex> NeoFaker.Locales.IdId.Person.npwp()
-"7645504903500640"
+"3273014903950042"
 ```

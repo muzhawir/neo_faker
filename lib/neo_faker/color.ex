@@ -2,79 +2,100 @@ defmodule NeoFaker.Color do
   @moduledoc """
   Functions for generating random colors.
 
-  Provides utilities to generate random colors in various formats including
-  CMYK, HEX, HSL, HSLA, RGB, RGBA, and CSS keyword colors, with optional
-  W3C string formatting.
+  Each color model has a function that returns its components as a tuple: `cmyk/0`,
+  `hsl/0`, `hsla/0`, `rgb/0`, and `rgba/0`. To get a color as a string instead, use
+  `css/1` for CSS notation, `hex/1` for a hex code, or `keyword/1` for a CSS color
+  keyword.
   """
   @moduledoc since: "0.8.0"
 
-  alias NeoFaker.Color.CmykGenerator
-  alias NeoFaker.Color.HexGenerator
-  alias NeoFaker.Color.HslaGenerator
-  alias NeoFaker.Color.HslGenerator
-  alias NeoFaker.Color.KeywordGenerator
-  alias NeoFaker.Color.RgbaGenerator
-  alias NeoFaker.Color.RgbGenerator
+  alias NeoFaker.Color.Generator
+  alias NeoFaker.Color.Validator
+  alias NeoFaker.Locale
 
-  @hex_formats [:three_digit, :four_digit, :six_digit, :eight_digit]
+  @hex_digits [three_digit: 3, four_digit: 4, six_digit: 6, eight_digit: 8]
 
-  @w3c_format_schema NimbleOptions.new!(format: [type: {:in, [nil, :w3c]}, default: nil])
+  # `css/0` leaves out `:cmyk`: `device-cmyk()` is meant for print and is not a
+  # color browsers render, so a random web color never uses it.
+  @random_notations [:hex, :rgb, :rgba, :hsl, :hsla]
+  @notations [:random, :cmyk | @random_notations]
+  @tuple_models [:cmyk, :hsl, :hsla, :rgb, :rgba]
 
-  @hex_schema NimbleOptions.new!(format: [type: {:in, @hex_formats}, default: :six_digit])
+  @hex_schema NimbleOptions.new!(
+                format: [type: {:in, Keyword.keys(@hex_digits)}, default: :six_digit]
+              )
 
   @keyword_schema NimbleOptions.new!(
                     category: [type: {:in, [:all, :basic, :extended]}, default: :all],
-                    locale: [type: :atom, default: nil]
+                    locale: [type: {:custom, Locale, :validate_option, []}, default: nil]
                   )
-
-  @typedoc """
-  Any value a color-generating function in this module can return: a tuple of numeric
-  components, or a W3C-formatted CSS string. Which shape comes back depends on the
-  `:format` option (and, for `random/1`, on which format is randomly picked), which is
-  intentional, not an accident of implementation.
-  """
-  @type any_color :: tuple() | String.t()
 
   @doc """
   Generates a random CMYK color.
 
-  Returns a tuple `{cyan, magenta, yellow, black}` where each component is an
-  integer percentage from 0 to 100.
-
-  ## Options
-
-    * `:format` (`nil` or `:w3c`) - when `:w3c`, returns a CSS `cmyk(...)` string instead
-      of a tuple. Defaults to `nil`.
+  Returns a `{cyan, magenta, yellow, key}` tuple of integer percentages from `0` to
+  `100`. Use `css(:cmyk)` for CSS notation.
 
   ## Examples
 
       iex> NeoFaker.Color.cmyk()
       {0, 25, 50, 100}
 
-      iex> NeoFaker.Color.cmyk(format: :w3c)
-      "cmyk(0%, 25%, 50%, 100%)"
+  """
+  @spec cmyk() :: {0..100, 0..100, 0..100, 0..100}
+  def cmyk, do: Generator.color(:cmyk)
+
+  @doc """
+  Generates a random color in CSS notation.
+
+  `notation` selects the notation and defaults to `:random`, which picks one of `:hex`,
+  `:rgb`, `:rgba`, `:hsl`, or `:hsla` for each call.
+
+    * `:hex` - a six-digit hex code, as `hex/1` returns by default.
+    * `:rgb`, `:rgba` - the `rgb()` and `rgba()` functions, with components as in
+      `rgb/0` and `rgba/0`.
+    * `:hsl`, `:hsla` - the `hsl()` and `hsla()` functions, with components as in
+      `hsl/0` and `hsla/0`.
+    * `:cmyk` - the `device-cmyk()` function from CSS Color 5, with components as in
+      `cmyk/0`. It describes print colors and is never picked by `:random`.
+
+  Raises `ArgumentError` for any other `notation`.
+
+  ## Examples
+
+      iex> NeoFaker.Color.css()
+      "hsl(180, 50%, 75%)"
+
+      iex> NeoFaker.Color.css(:rgb)
+      "rgb(255, 128, 64)"
+
+      iex> NeoFaker.Color.css(:hsla)
+      "hsla(180, 50%, 75%, 0.8)"
+
+      iex> NeoFaker.Color.css(:cmyk)
+      "device-cmyk(0% 25% 50% 100%)"
 
   """
-  @spec cmyk(keyword()) :: any_color()
-  def cmyk(opts \\ []) do
-    opts = NimbleOptions.validate!(opts, @w3c_format_schema)
-    color_tuple = CmykGenerator.color_tuple()
-
-    case Keyword.fetch!(opts, :format) do
-      :w3c -> CmykGenerator.color_w3c(color_tuple)
-      nil -> color_tuple
+  @doc since: "0.16.0"
+  @spec css(:random | :hex | :rgb | :rgba | :hsl | :hsla | :cmyk) :: String.t()
+  def css(notation \\ :random) do
+    case Validator.validate_notation!(notation, @notations) do
+      :random -> @random_notations |> Enum.random() |> css()
+      :hex -> hex()
+      model when model in @tuple_models -> Generator.to_css(model, Generator.color(model))
     end
   end
 
   @doc """
-  Generates a random HEX color string.
+  Generates a random hex color code.
 
-  Returns a `#`-prefixed hex color.
+  Digits are uppercase and the string starts with `#`.
 
   ## Options
 
-    * `:format` (`:three_digit`, `:four_digit`, `:six_digit`, or `:eight_digit`) - the digit
-      length of the output. Defaults to `:six_digit`.
+    * `:format` (`:three_digit`, `:four_digit`, `:six_digit`, or `:eight_digit`) - the
+      number of hex digits. The four- and eight-digit forms include an alpha channel.
+      Defaults to `:six_digit`.
 
   ## Examples
 
@@ -90,94 +111,52 @@ defmodule NeoFaker.Color do
   """
   @spec hex(keyword()) :: String.t()
   def hex(opts \\ []) do
-    opts = NimbleOptions.validate!(opts, @hex_schema)
-
-    digits =
-      case Keyword.fetch!(opts, :format) do
-        :three_digit -> 3
-        :four_digit -> 4
-        :six_digit -> 6
-        :eight_digit -> 8
-      end
-
-    "#" <> HexGenerator.color(digits)
+    format = opts |> NimbleOptions.validate!(@hex_schema) |> Keyword.fetch!(:format)
+    "#" <> Generator.hex(Keyword.fetch!(@hex_digits, format))
   end
 
   @doc """
   Generates a random HSL color.
 
-  Returns a `{hue, saturation, lightness}` tuple. Hue is in degrees (0–360);
-  saturation and lightness are integer percentages (0–100).
-
-  ## Options
-
-    * `:format` (`nil` or `:w3c`) - when `:w3c`, returns a CSS `hsl(...)` string instead
-      of a tuple. Defaults to `nil`.
+  Returns a `{hue, saturation, lightness}` tuple. The hue is an integer angle from `0`
+  to `359` degrees; saturation and lightness are integer percentages from `0` to `100`.
+  Use `css(:hsl)` for CSS notation.
 
   ## Examples
 
       iex> NeoFaker.Color.hsl()
       {180, 50, 75}
 
-      iex> NeoFaker.Color.hsl(format: :w3c)
-      "hsl(180, 50%, 75%)"
-
   """
-  @spec hsl(keyword()) :: any_color()
-  def hsl(opts \\ []) do
-    opts = NimbleOptions.validate!(opts, @w3c_format_schema)
-    color_tuple = HslGenerator.color_tuple()
-
-    case Keyword.fetch!(opts, :format) do
-      :w3c -> HslGenerator.color_w3c(color_tuple)
-      nil -> color_tuple
-    end
-  end
+  @spec hsl() :: {0..359, 0..100, 0..100}
+  def hsl, do: Generator.color(:hsl)
 
   @doc """
   Generates a random HSLA color.
 
-  Returns a `{hue, saturation, lightness, alpha}` tuple. Hue is in degrees (0–360),
-  saturation and lightness are integer percentages (0–100), and alpha is a float
-  between 0.0 and 1.0.
-
-  ## Options
-
-    * `:format` (`nil` or `:w3c`) - when `:w3c`, returns a CSS `hsla(...)` string instead
-      of a tuple. Defaults to `nil`.
+  Returns a `{hue, saturation, lightness, alpha}` tuple. The first three components are
+  as in `hsl/0`; alpha is a float from `0.0` to `1.0` with one decimal place. Use
+  `css(:hsla)` for CSS notation.
 
   ## Examples
 
       iex> NeoFaker.Color.hsla()
       {180, 50, 75, 0.8}
 
-      iex> NeoFaker.Color.hsla(format: :w3c)
-      "hsla(180, 50%, 75%, 0.8)"
-
   """
-  @spec hsla(keyword()) :: any_color()
-  def hsla(opts \\ []) do
-    opts = NimbleOptions.validate!(opts, @w3c_format_schema)
-    color_tuple = HslaGenerator.color_tuple()
-
-    case Keyword.fetch!(opts, :format) do
-      :w3c -> HslaGenerator.color_w3c(color_tuple)
-      nil -> color_tuple
-    end
-  end
+  @spec hsla() :: {0..359, 0..100, 0..100, float()}
+  def hsla, do: Generator.color(:hsla)
 
   @doc """
-  Generates a random CSS keyword color name.
-
-  Returns a color name string such as `"blueviolet"` or `"purple"`. Supports
-  locale-specific color names (e.g. Indonesian via `locale: :id_id`).
+  Generates a random CSS color keyword, such as `"blueviolet"`.
 
   ## Options
 
-    * `:category` (`:all`, `:basic`, or `:extended`) - the color category to draw from.
-      Defaults to `:all`.
-    * `:locale` (atom) - the locale to use. Defaults to the application's configured
-      locale.
+    * `:category` (`:all`, `:basic`, or `:extended`) - the keyword set to draw from.
+      `:basic` holds the 16 CSS Level 1 colors; `:extended` holds the full CSS named color
+      list. Defaults to `:all`.
+    * `:locale` (atom) - the locale to use. Defaults to the active locale, see
+      `NeoFaker.Locale`.
 
   ## Examples
 
@@ -194,102 +173,37 @@ defmodule NeoFaker.Color do
   @spec keyword(keyword()) :: String.t()
   def keyword(opts \\ []) do
     opts = NimbleOptions.validate!(opts, @keyword_schema)
-    KeywordGenerator.color(Keyword.fetch!(opts, :category), Keyword.fetch!(opts, :locale))
+    Generator.keyword(Keyword.fetch!(opts, :category), Keyword.fetch!(opts, :locale))
   end
 
   @doc """
   Generates a random RGB color.
 
-  Returns a `{red, green, blue}` tuple where each component is an integer from
-  0 to 255.
-
-  ## Options
-
-    * `:format` (`nil` or `:w3c`) - when `:w3c`, returns a CSS `rgb(...)` string instead
-      of a tuple. Defaults to `nil`.
+  Returns a `{red, green, blue}` tuple of integers from `0` to `255`. Use `css(:rgb)`
+  for CSS notation.
 
   ## Examples
 
       iex> NeoFaker.Color.rgb()
       {255, 128, 64}
 
-      iex> NeoFaker.Color.rgb(format: :w3c)
-      "rgb(255, 128, 64)"
-
   """
-  @spec rgb(keyword()) :: any_color()
-  def rgb(opts \\ []) do
-    opts = NimbleOptions.validate!(opts, @w3c_format_schema)
-    color_tuple = RgbGenerator.color_tuple()
-
-    case Keyword.fetch!(opts, :format) do
-      :w3c -> RgbGenerator.color_w3c(color_tuple)
-      nil -> color_tuple
-    end
-  end
+  @spec rgb() :: {0..255, 0..255, 0..255}
+  def rgb, do: Generator.color(:rgb)
 
   @doc """
   Generates a random RGBA color.
 
-  Returns a `{red, green, blue, alpha}` tuple. RGB components are integers from
-  0 to 255; alpha is a float between 0.0 and 1.0.
-
-  ## Options
-
-    * `:format` (`nil` or `:w3c`) - when `:w3c`, returns a CSS `rgba(...)` string instead
-      of a tuple. Defaults to `nil`.
+  Returns a `{red, green, blue, alpha}` tuple. The first three components are as in
+  `rgb/0`; alpha is a float from `0.0` to `1.0` with one decimal place. Use `css(:rgba)`
+  for CSS notation.
 
   ## Examples
 
       iex> NeoFaker.Color.rgba()
       {255, 128, 64, 0.8}
 
-      iex> NeoFaker.Color.rgba(format: :w3c)
-      "rgba(255, 128, 64, 0.8)"
-
   """
-  @spec rgba(keyword()) :: any_color()
-  def rgba(opts \\ []) do
-    opts = NimbleOptions.validate!(opts, @w3c_format_schema)
-    color_tuple = RgbaGenerator.color_tuple()
-
-    case Keyword.fetch!(opts, :format) do
-      :w3c -> RgbaGenerator.color_w3c(color_tuple)
-      nil -> color_tuple
-    end
-  end
-
-  @doc """
-  Generates a random color in a randomly selected format.
-
-  With no options, picks uniformly among CMYK, HEX, HSL, HSLA, RGB, and RGBA.
-
-  ## Options
-
-    * `:format` (`:w3c` or any other value) - when `:w3c`, restricts the pool to formats
-      that support W3C strings (excludes HEX); any other value is passed through to each
-      individual generator.
-
-  ## Examples
-
-      iex> NeoFaker.Color.random()
-      {255, 128, 64}
-
-      iex> NeoFaker.Color.random()
-      "#613583"
-
-  """
-  @spec random(keyword()) :: any_color()
-  def random(opts \\ []) do
-    format_specified = Keyword.has_key?(opts, :format)
-
-    if format_specified do
-      case Keyword.fetch!(opts, :format) do
-        :w3c -> Enum.random([cmyk(opts), hsl(opts), hsla(opts), rgb(opts), rgba(opts)])
-        _ -> Enum.random([cmyk(opts), hex(opts), hsl(opts), hsla(opts), rgb(opts), rgba(opts)])
-      end
-    else
-      Enum.random([cmyk(), hex(), hsl(), hsla(), rgb(), rgba()])
-    end
-  end
+  @spec rgba() :: {0..255, 0..255, 0..255, float()}
+  def rgba, do: Generator.color(:rgba)
 end

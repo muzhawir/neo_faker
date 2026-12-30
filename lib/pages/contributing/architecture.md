@@ -97,30 +97,27 @@ sequenceDiagram
     Person->>Person: validate options
     Person->>Full: name(:female, :id_id, false)
 
-    Full->>Person: first_name(sex: :female, locale: :id_id)
-    Person->>Name: name(:id_id, "first_names", :female)
+    Full->>Name: name(:id_id, "first_names", :female)
     Name->>Data: random_value(NeoFaker.Person, "female_name.exs", "first_names", locale: :id_id)
     Data-->>Name: "Siti"
-    Name-->>Person: "Siti"
-    Person-->>Full: "Siti"
+    Name-->>Full: "Siti"
 
-    Full->>Person: last_name(sex: :female, locale: :id_id)
-    Person->>Name: name(:id_id, "last_names", :female)
+    Full->>Name: name(:id_id, "last_names", :female)
     Name->>Data: random_value(NeoFaker.Person, "female_name.exs", "last_names", locale: :id_id)
     Data-->>Name: "Nurhaliza"
-    Name-->>Person: "Nurhaliza"
-    Person-->>Full: "Nurhaliza"
+    Name-->>Full: "Nurhaliza"
 
     Full-->>Person: "Siti Nurhaliza"
     Person-->>Caller: "Siti Nurhaliza"
 ```
 
-1. `NeoFaker.Person.full_name/1` validates its options and fills in defaults.
-2. `NeoFaker.Person.FullNameGenerator.name/3` calls `NeoFaker.Person.first_name/1`
-   and `NeoFaker.Person.last_name/1`. Both are public functions that you can also
-   call directly, and each one validates its options again.
+1. `NeoFaker.Person.full_name/1` validates its options, fills in defaults, and
+   calls `NeoFaker.Person.FullNameGenerator.name/3`.
+2. `NeoFaker.Person.FullNameGenerator.name/3` resolves `:unisex` once, builds the
+   list of name keys from `:middle_name`, and calls `NeoFaker.Person.NameGenerator.name/3`
+   for each key.
 3. `NeoFaker.Person.NameGenerator.name/3` selects the file that matches `:sex`,
-   in this example `female_name.exs`.
+   in this example `female_name.exs`, and calls `NeoFaker.Data.random_value/4`.
 4. `NeoFaker.Data.random_value/4` loads `priv/data/id_id/person/female_name.exs`
    and picks one value at random from the requested list.
 5. `NeoFaker.Person.FullNameGenerator.name/3` joins the name parts with a space.
@@ -149,7 +146,7 @@ your application.
 
 This split is a guideline, not a strict rule. Functions whose logic does not
 warrant a separate submodule, such as `NeoFaker.Person.age/2` and
-`NeoFaker.Crypto.uuid/1`, implement their logic directly in the public module.
+`NeoFaker.Number.digit/0`, implement their logic directly in the public module.
 
 ### Functions built from other functions
 
@@ -199,9 +196,9 @@ iex> NeoFaker.Number.between(100, 1)
 ** (ArgumentError) min must be less than or equal to max, got: min=100, max=1
 ```
 
-Some functions validate positional arguments with guards instead. For those
-functions, such as `NeoFaker.Lorem.words/2` and `NeoFaker.Internet.slug/2`,
-invalid counts raise `FunctionClauseError`.
+Positional arguments are checked before any value is generated. For example,
+`NeoFaker.Lorem.words/2` and `NeoFaker.Internet.slug/2` raise `ArgumentError`
+for a non-positive count.
 
 ## Locale resolution
 
@@ -250,14 +247,14 @@ from `:default`.
 Unsupported locale values are handled differently depending on where they are
 supplied:
 
-| Source                       | Unsupported atom                               | Non-atom                                       |
-| ---------------------------- | ---------------------------------------------- | ---------------------------------------------- |
-| `:locale` option             | Uses `:default` data without warning           | `NimbleOptions.ValidationError`                |
-| `NeoFaker.Locale.set/1`      | `ArgumentError`                                | `ArgumentError`                                |
-| `config :neo_faker, locale:` | `ArgumentError` when the locale is first used  | `ArgumentError` when the locale is first used  |
+| Source                       | Unsupported atom                              | Non-atom                                      |
+| ---------------------------- | --------------------------------------------- | --------------------------------------------- |
+| `:locale` option             | `NimbleOptions.ValidationError`               | `NimbleOptions.ValidationError`               |
+| `NeoFaker.Locale.set/1`      | `ArgumentError`                               | `ArgumentError`                               |
+| `config :neo_faker, locale:` | `ArgumentError` when the locale is first used | `ArgumentError` when the locale is first used |
 
-Note the first row. A typo such as `locale: :id_ID` does not raise an error, but
-produces English data from `:default`.
+Every source rejects unsupported values. A supported locale that does not ship a
+file for a given domain still falls back to `:default`, as described above.
 
 ## Loading data
 
@@ -281,10 +278,10 @@ lives in the `person/` directory.
 Submodules that load data must pass the domain module rather than `__MODULE__`.
 If `NeoFaker.Person.NameGenerator` passed its own module name, data would be
 looked up in a `namegenerator/` directory, which does not exist. Existing
-submodules store the domain module in a module attribute:
+submodules pass the domain module explicitly:
 
 ```elixir
-@module NeoFaker.Person
+Data.random_value(NeoFaker.Person, file, key, locale: locale)
 ```
 
 ### From filename to random value
@@ -319,15 +316,17 @@ The cache is node-wide and is never cleared automatically. If you change a data
 file while an `iex` session is running, restart the session to pick up the
 change.
 
-Locales that fall back to `:default` share its cache, so the same data is not
-stored twice.
+Cache entries are keyed by the requested locale, module, and file, so the
+fallback lookup happens only once per requested locale and file. Derived values,
+such as parsed `NeoFaker.Lorem` text, are cached under their own keys through
+`NeoFaker.Data.derive!/5`.
 
 ### Filename validation
 
 Data files are evaluated as Elixir code. To restrict which files can be loaded,
-`NeoFaker.Data` only accepts bare filenames ending in `.exs` with no directory
-component. This check does not cover the locale, which is also part of the path.
-Do not create locale atoms from untrusted input.
+`NeoFaker.Data` accepts only bare filenames ending in `.exs` with no directory
+component. It also validates the locale with `NeoFaker.Locale.validate!/1`
+before building the path, so both segments stay inside `priv/data/`.
 
 ## Randomness and seeding
 
@@ -343,8 +342,9 @@ iex> NeoFaker.seed(12_345)
 After seeding, the same sequence of calls produces the same results, with two
 exceptions:
 
-- **Cryptographic values.** Hashes, tokens, and UUIDs from `NeoFaker.Crypto` use
-  `:crypto.strong_rand_bytes/1`, which cannot be seeded.
+- **Cryptographic tokens.** `NeoFaker.Crypto.token/2` uses
+  `:crypto.strong_rand_bytes/1`, which cannot be seeded. Hashes and UUIDs from
+  `NeoFaker.Crypto` draw from `:rand.bytes/1` and follow the seed.
 - **Time-dependent values.** Functions that compute from the current date or
   time, such as `NeoFaker.Locales.IdId.Person.nik/0`, still follow the seed for
   their random choices, but the starting point shifts. Their output can change
@@ -352,17 +352,16 @@ exceptions:
 
 ## Error summary
 
-| Error                           | Cause                                                                             |
-| ------------------------------- | --------------------------------------------------------------------------------- |
-| `NimbleOptions.ValidationError` | Unknown option, or an option value that does not match the schema                 |
-| `ArgumentError`                 | Invalid positional argument, or unsupported locale in `set/1` or `config`         |
-| `FunctionClauseError`           | Positional argument that does not satisfy a function guard                        |
-| `File.Error`, `KeyError`        | Missing data file or key; indicates a bug inside NeoFaker                         |
+| Error                           | Cause                                                                        |
+| ------------------------------- | ---------------------------------------------------------------------------- |
+| `NimbleOptions.ValidationError` | Unknown option, invalid option value, or invalid option combination          |
+| `ArgumentError`                 | Invalid positional argument, or unsupported locale in `set/1` or `config`    |
+| `File.Error`, `KeyError`        | Missing data file or key; indicates a bug inside NeoFaker                    |
 
-A few option values pass schema validation and are rejected only when used. For
-example, `precision: 20` in `NeoFaker.Address.coordinate/1` and
-`domain_name: ""` in `NeoFaker.Internet.domain_name/1` with `type: :custom` both
-raise `ArgumentError`.
+Options are validated by their schema before any generator runs. For example,
+`precision: 20` in `NeoFaker.Address.coordinate/1`, an empty `:domain_name` with
+`type: :custom`, and `:number_range` without `number: true` all raise
+`NimbleOptions.ValidationError`.
 
 ## Contributor guidelines
 

@@ -4,13 +4,16 @@ defmodule NeoFaker.MixProject do
   def project do
     [
       app: :neo_faker,
-      version: "0.15.0",
+      version: "0.16.0",
       elixir: "~> 1.18",
       start_permanent: Mix.env() == :prod,
       dialyzer: dialyzer(),
+      # `mix test --cover` fails below this. CI runs it on the current toolchain.
+      test_coverage: [summary: [threshold: 100]],
       description: description(),
       package: package(),
       deps: deps(),
+      aliases: aliases(),
       name: "neo_faker",
       source_url: "https://github.com/muzhawir/neo_faker",
       homepage_url: "https://hex.pm/packages/neo_faker",
@@ -19,12 +22,10 @@ defmodule NeoFaker.MixProject do
   end
 
   # Store the PLT under priv/plts so CI can cache it as a single directory.
-  # `:mix` is added because application/0 lists it in :extra_applications.
   defp dialyzer do
     [
       plt_local_path: "priv/plts",
-      plt_core_path: "priv/plts",
-      plt_add_apps: [:mix]
+      plt_core_path: "priv/plts"
     ]
   end
 
@@ -52,7 +53,10 @@ defmodule NeoFaker.MixProject do
       groups_for_extras: groups_for_extras(),
       before_closing_body_tag: &before_closing_body_tag/1,
       skip_code_autolink_to: skip_code_autolink_to(),
-      groups_for_modules: groups_for_modules()
+      groups_for_modules: groups_for_modules(),
+      # The changelog names functions and private modules as they were at each
+      # release; many have since been renamed, removed, or hidden.
+      skip_undefined_reference_warnings_on: ["lib/pages/about/changelog.md"]
     ]
   end
 
@@ -121,6 +125,7 @@ defmodule NeoFaker.MixProject do
       "Date.birthday/3",
       "NeoFaker.Address.Generator",
       "NeoFaker.Data",
+      "NeoFaker.Data.derive!/5",
       "NeoFaker.Data.random_value/4",
       "NeoFaker.Gravatar.random/0",
       "NeoFaker.Helpers.Formatter",
@@ -128,6 +133,7 @@ defmodule NeoFaker.MixProject do
       "NeoFaker.Internet.Generator",
       "NeoFaker.Internet.Generator.reserved_ipv4?/3",
       "NeoFaker.Internet.UsernameGenerator",
+      "NeoFaker.Locale.validate!/1",
       "NeoFaker.Person.FullNameGenerator.name/3",
       "NeoFaker.Person.NameGenerator",
       "NeoFaker.Person.NameGenerator.name/3",
@@ -143,7 +149,16 @@ defmodule NeoFaker.MixProject do
     ]
   end
 
-  def application, do: [extra_applications: [:logger, :mix]]
+  # `mix docs` regenerates the cheatsheets first, so a docs build never
+  # publishes stale ones. `mix docs.cheatsheet --check` only verifies them.
+  defp aliases do
+    [
+      "docs.cheatsheet": "run scripts/gen_cheatsheet.exs",
+      docs: ["docs.cheatsheet", "docs"]
+    ]
+  end
+
+  def application, do: [extra_applications: [:logger]]
 
   defp deps do
     [

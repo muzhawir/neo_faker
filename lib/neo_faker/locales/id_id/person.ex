@@ -1,50 +1,52 @@
 defmodule NeoFaker.Locales.IdId.Person do
   @moduledoc """
-  Functions for generating person-related information specific to Indonesia.
-
-  Provides utilities to generate random personal details specific to Indonesia, such as Nomor
-  Induk Kependudukan (NIK).
+  Functions for generating personal details specific to Indonesia.
   """
   @moduledoc since: "0.9.0"
 
   alias NeoFaker.Locales.IdId.Person.Generator
-  alias NeoFaker.Number
 
   @doc """
-  Generates a random NIK.
+  Generates a random Nomor Induk Kependudukan (NIK), the Indonesian resident identity
+  number.
 
-  Returns a random NIK (Nomor Induk Kependudukan).
+  The result is a 16-digit string made of three parts:
+
+    * a six-digit district (kecamatan) code: two digits each for the province, the regency
+      or city, and the district. Codes are drawn from the official list in Kepmendagri
+      No. 300.2.2-2430 Tahun 2025, so every code names a real district.
+    * the date of birth as `DDMMYY`, with 40 added to the day for women, for a person aged
+      18 to 90.
+    * a four-digit serial number, from `0001` to `9999`.
+
+  The number is structurally valid but random, so it may coincide with a real person's
+  NIK. Do not use it outside test and development data.
 
   ## Examples
 
       iex> NeoFaker.Locales.IdId.Person.nik()
-      "7645504903500640"
+      "3273014903950042"
 
   """
   @spec nik() :: String.t()
   def nik do
-    province_number = Number.between(11, 92)
-    regency_number = Generator.serial_number(79, 2)
-    district_number = Generator.serial_number(53, 2)
-    serial_number = Generator.serial_number(9999, 4)
-
-    "#{province_number}#{regency_number}#{district_number}#{Generator.birth_date()}#{serial_number}"
+    Generator.region_code() <> Generator.birth_date() <> Generator.serial_number(9999, 4)
   end
 
   @doc """
-  Generates a random NPWP.
+  Generates a random Nomor Pokok Wajib Pajak (NPWP), the Indonesian taxpayer number.
 
-  Returns a random NPWP (Nomor Pokok Wajib Pajak), the tax identification number defined by
-  UU No. 7 Tahun 2021 tentang Harmonisasi Peraturan Perpajakan (HPP); it uses the same format as
-  NIK.
+  Since UU No. 7 Tahun 2021 on the Harmonization of Tax Regulations (HPP), an
+  individual's NPWP is their NIK, so this returns a value in the same 16-digit format as
+  `nik/0`.
 
   ## Examples
 
       iex> NeoFaker.Locales.IdId.Person.npwp()
-      "7645504903500640"
+      "3273014903950042"
 
   """
   @doc since: "0.14.0"
   @spec npwp() :: String.t()
-  defdelegate npwp(), to: __MODULE__, as: :nik
+  def npwp, do: nik()
 end

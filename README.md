@@ -24,16 +24,12 @@ Add NeoFaker to your `mix.exs` dependencies:
 ```elixir
 def deps do
   [
-    {:neo_faker, "~> 0.15.0", only: [:dev, :test]}
+    {:neo_faker, "~> 0.16.0", only: [:dev, :test]}
   ]
 end
 ```
 
-Then fetch it:
-
-```sh
-mix deps.get
-```
+Then run `mix deps.get`.
 
 See the [Getting Started Guide](https://hexdocs.pm/neo_faker/getting-started.html) for the full
 setup walkthrough, including test-suite configuration.
@@ -42,10 +38,12 @@ setup walkthrough, including test-suite configuration.
 
 - **Broad set of domains:** generators for people, addresses, internet data, dates and times,
   lorem ipsum, colors, cryptography, HTTP headers, and more. See the
-  [Cheat Sheet](https://hexdocs.pm/neo_faker/cheat.html) for every function.
+  [Cheatsheet](https://hexdocs.pm/neo_faker/cheat.html) for every function.
 - **Locale-aware:** English (US) (`:en_us`, backed by `:default`) and Indonesian (`:id_id`),
   selectable per call, per process, or application-wide, with per-file fallback to `:default`.
-  See [Supported Locales](https://hexdocs.pm/neo_faker/locales.html).
+  See [Locales](https://hexdocs.pm/neo_faker/locales.html).
+- **Safe in concurrent tests:** locale overrides are stored in the process dictionary, so
+  `async: true` tests never interfere with each other.
 - **Locale-exclusive generators:** country-specific data under `NeoFaker.Locales`, such as
   `NeoFaker.Locales.IdId.Person.nik/0` and `NeoFaker.Locales.EnUs.Person.ssn/0`.
 - **Validated options:** functions validate keyword-list options with
@@ -91,7 +89,7 @@ iex> NeoFaker.Person.full_name(middle_name: false)
 "José Valim"
 
 iex> NeoFaker.Internet.email()
-"sierra-harvey@imaginary.qpon"
+"abigail.crawford@kappa.com"
 
 iex> NeoFaker.Internet.email(domain_type: :custom, domain_name: "example.com")
 "vadim.geiger@example.com"
@@ -106,7 +104,7 @@ iex> NeoFaker.Person.full_name(sex: :male, locale: :id_id, middle_name: false)
 "Muzhawir Amri"
 
 iex> NeoFaker.Address.city(locale: :id_id)
-"Sigi"
+"Palu"
 
 iex> NeoFaker.Locales.IdId.Person.nik()
 "8842484508847507"
@@ -115,9 +113,9 @@ iex> NeoFaker.Locales.EnUs.Person.ssn()
 "488-23-0686"
 ```
 
-Most functions accept a keyword list of options to control the output shape. Check each
-function's documentation for its supported options, or use the
-[Cheat Sheet](https://hexdocs.pm/neo_faker/cheat.html) for a quick reference.
+Most functions accept a keyword list of options to control the output shape. Invalid options
+raise `NimbleOptions.ValidationError`. Check each function's documentation for its supported
+options, or use the [Cheatsheet](https://hexdocs.pm/neo_faker/cheat.html) for a quick reference.
 
 ### Reproducible output
 
@@ -130,24 +128,34 @@ setup do
 end
 ```
 
-Cryptographic values from `NeoFaker.Crypto` use `:crypto.strong_rand_bytes/1` and cannot be
-seeded.
+Seeding affects only the calling process. `NeoFaker.Crypto.token/2` is the one exception: it
+always uses cryptographically strong random bytes, which cannot be seeded.
 
 ## Documentation
 
 - [Getting Started](https://hexdocs.pm/neo_faker/getting-started.html): installation, configuration, and first steps.
-- [API Reference](https://hexdocs.pm/neo_faker/api-reference.html): full module and function documentation.
-- [Cheat Sheet](https://hexdocs.pm/neo_faker/cheat.html): one-page reference of every domain generator function, with examples.
-- [Locale Cheat Sheet](https://hexdocs.pm/neo_faker/locale-cheat.html): one-page reference of locale-exclusive generators, grouped by locale.
-- [Supported Locales](https://hexdocs.pm/neo_faker/locales.html): available locales and how locale resolution works.
-- [Ecto Test Factories](https://hexdocs.pm/neo_faker/ecto-integration.html): using NeoFaker as the data source in an Ecto-based factory module.
+- [Locales](https://hexdocs.pm/neo_faker/locales.html): supported locales and how the active locale is resolved.
+- [Ecto Test Factories](https://hexdocs.pm/neo_faker/ecto-integration.html): using NeoFaker in an Ecto factory module.
+- [Cheatsheet](https://hexdocs.pm/neo_faker/cheat.html) and [Locale Cheatsheet](https://hexdocs.pm/neo_faker/locale-cheat.html): every generator on one page.
 - [Architecture](https://hexdocs.pm/neo_faker/architecture.html): how NeoFaker is structured internally, for contributors.
-- [Adding a Locale](https://hexdocs.pm/neo_faker/adding-a-locale.html): contributor guide for submitting a new locale as a pull request.
+- [API Reference](https://hexdocs.pm/neo_faker/api-reference.html): full module and function documentation.
+- [Adding a Locale](https://hexdocs.pm/neo_faker/adding-a-locale.html): how to contribute a new locale.
 - [Changelog](https://hexdocs.pm/neo_faker/changelog.html): release history.
 
 ## Contributing
 
-Issues and pull requests are welcome on [GitHub](https://github.com/muzhawir/neo_faker).
+Issues and pull requests are welcome on [GitHub](https://github.com/muzhawir/neo_faker). To add
+a locale, follow the [Adding a Locale](https://hexdocs.pm/neo_faker/adding-a-locale.html) guide.
+
+Before opening a pull request, run the same checks as CI:
+
+```sh
+mix format --check-formatted
+mix credo --strict
+mix docs.cheatsheet --check
+mix test --cover
+mix dialyzer
+```
 
 ## License
 

@@ -19,20 +19,8 @@ NeoFaker generates realistic fake data for Elixir tests, database seeds, and loc
 
 ## Installation
 
-Add NeoFaker to your `mix.exs` dependencies:
-
-```elixir
-def deps do
-  [
-    {:neo_faker, "~> 0.16.0", only: [:dev, :test]}
-  ]
-end
-```
-
-Then run `mix deps.get`.
-
-See the [Getting Started Guide](https://hexdocs.pm/neo_faker/getting-started.html) for the full
-setup walkthrough, including test-suite configuration.
+See the [Getting Started Guide](https://hexdocs.pm/neo_faker/getting-started.html) for
+installation and setup instructions, including test-suite configuration.
 
 ## Features
 

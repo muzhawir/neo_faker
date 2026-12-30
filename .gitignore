@@ -24,3 +24,7 @@ neo_faker-*.tar
 
 # Temporary files, for example, from tests.
 /tmp/
+
+# Local tooling files.
+/.expert/
+/.elixir_ls/

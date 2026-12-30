@@ -50,6 +50,8 @@ defmodule NeoFaker.MixProject do
       logo: "priv/assets/logo/doc_logo.svg",
       extras: extra_pages(),
       groups_for_extras: groups_for_extras(),
+      before_closing_body_tag: &before_closing_body_tag/1,
+      skip_code_autolink_to: skip_code_autolink_to(),
       groups_for_modules: groups_for_modules()
     ]
   end
@@ -62,6 +64,7 @@ defmodule NeoFaker.MixProject do
       "lib/pages/guides/ecto-integration.md",
       "lib/pages/reference/cheat.cheatmd",
       "lib/pages/reference/locale-cheat.cheatmd",
+      "lib/pages/contributing/architecture.md",
       "lib/pages/contributing/adding-a-locale.md",
       "lib/pages/about/changelog.md"
     ]
@@ -73,6 +76,63 @@ defmodule NeoFaker.MixProject do
       Reference: ~r{lib/pages/reference/},
       Contributing: ~r{lib/pages/contributing/},
       About: ~r{lib/pages/about/}
+    ]
+  end
+
+  defp before_closing_body_tag(:html) do
+    """
+    <script defer src="https://cdn.jsdelivr.net/npm/mermaid@10.2.3/dist/mermaid.min.js"></script>
+    <script>
+      let mermaidInitialized = false;
+
+      window.addEventListener("exdoc:loaded", () => {
+        if (!mermaidInitialized) {
+          mermaid.initialize({
+            startOnLoad: false,
+            theme: document.body.className.includes("dark") ? "dark" : "default"
+          });
+          mermaidInitialized = true;
+        }
+
+        let id = 0;
+        for (const codeEl of document.querySelectorAll("pre code.mermaid")) {
+          const preEl = codeEl.parentElement;
+          const graphDefinition = codeEl.textContent;
+          const graphEl = document.createElement("div");
+          const graphId = "mermaid-graph-" + id++;
+          mermaid.render(graphId, graphDefinition).then(({svg, bindFunctions}) => {
+            graphEl.innerHTML = svg;
+            bindFunctions?.(graphEl);
+            preEl.insertAdjacentElement("afterend", graphEl);
+            preEl.remove();
+          });
+        }
+      });
+    </script>
+    """
+  end
+
+  defp before_closing_body_tag(:epub), do: ""
+
+  # Internal modules and historical API names referenced in guides and the
+  # changelog are plain code, not links to public documentation.
+  defp skip_code_autolink_to do
+    [
+      "Date.birthday/3",
+      "NeoFaker.Address.Generator",
+      "NeoFaker.Data",
+      "NeoFaker.Data.random_value/4",
+      "NeoFaker.Gravatar.random/0",
+      "NeoFaker.Helpers.Formatter",
+      "NeoFaker.Internet.EmailGenerator",
+      "NeoFaker.Internet.Generator",
+      "NeoFaker.Internet.Generator.reserved_ipv4?/3",
+      "NeoFaker.Internet.UsernameGenerator",
+      "NeoFaker.Person.FullNameGenerator.name/3",
+      "NeoFaker.Person.NameGenerator",
+      "NeoFaker.Person.NameGenerator.name/3",
+      "NeoFaker.locale/0",
+      "Time.time_zone/0"
     ]
   end
 

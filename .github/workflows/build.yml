@@ -36,8 +36,8 @@ jobs:
           # Current dev toolchain, kept in sync with mise.toml. Coverage is
           # enforced here only, so a compiler difference in how the oldest
           # toolchain counts lines cannot fail the build.
-          - elixir: "1.20.4"
-            otp: "29.0.6"
+          - elixir: "1.20.5"
+            otp: "29.2.1"
             cover: true
 
     steps:
@@ -88,8 +88,8 @@ jobs:
         id: beam
         uses: erlef/setup-beam@v1
         with:
-          elixir-version: "1.20.4"
-          otp-version: "29.0.6"
+          elixir-version: "1.20.5"
+          otp-version: "29.2.1"
 
       - name: Restore deps and _build cache
         uses: actions/cache@v6

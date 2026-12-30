@@ -45,7 +45,7 @@ The repository layout mirrors these layers:
 | `lib/neo_faker/data.ex`           | Data loading, caching, and random value selection                    |
 | `lib/neo_faker/locale.ex`         | Active locale and list of supported locales                          |
 | `lib/neo_faker/locales/<locale>/` | Generators that apply to a single locale                             |
-| `lib/neo_faker/helpers/`          | Shared string formatting functions                                   |
+| `lib/neo_faker/helpers/`          | Shared formatting and validation helpers                             |
 | `priv/data/<locale>/<domain>/`    | Data files                                                           |
 
 ## From call to result
@@ -72,7 +72,7 @@ flowchart TD
 | ---------------- | -------------------------------------------------------------- |
 | Data file        | `NeoFaker.Address.city/1`, `NeoFaker.Person.first_name/1`      |
 | Computation      | `NeoFaker.Address.coordinate/1`, `NeoFaker.Crypto.uuid/1`      |
-| Another function | `NeoFaker.Person.full_name/1`, `NeoFaker.Internet.email/1`     |
+| Another function | `NeoFaker.Internet.email/1`, `NeoFaker.Internet.url/1`         |
 
 ### Example: `full_name/1`
 
@@ -80,7 +80,7 @@ The flow is easiest to follow with a complete call:
 
 ```elixir
 iex> NeoFaker.Person.full_name(sex: :female, locale: :id_id, middle_name: false)
-"Siti Nurhaliza"
+"Siti Wijaya"
 ```
 
 The call proceeds as follows:
@@ -104,11 +104,11 @@ sequenceDiagram
 
     Full->>Name: name(:id_id, "last_names", :female)
     Name->>Data: random_value(NeoFaker.Person, "female_name.exs", "last_names", locale: :id_id)
-    Data-->>Name: "Nurhaliza"
-    Name-->>Full: "Nurhaliza"
+    Data-->>Name: "Wijaya"
+    Name-->>Full: "Wijaya"
 
-    Full-->>Person: "Siti Nurhaliza"
-    Person-->>Caller: "Siti Nurhaliza"
+    Full-->>Person: "Siti Wijaya"
+    Person-->>Caller: "Siti Wijaya"
 ```
 
 1. `NeoFaker.Person.full_name/1` validates its options, fills in defaults, and
@@ -137,8 +137,10 @@ schemas. Implementation details live in submodules:
 - A `Generator` submodule contains randomization logic. Larger domains split it
   into more specific modules, such as `NeoFaker.Internet.EmailGenerator` and
   `NeoFaker.Internet.UsernameGenerator`.
-- A `Validator` submodule validates positional arguments. Domains that do not
-  need one have no `Validator` module.
+- A `Validator` submodule validates positional arguments and provides custom
+  `NimbleOptions` validators for option values. Domains that need neither have
+  no `Validator` module; checks shared across domains live in
+  `NeoFaker.Helpers.Validator`.
 
 All internal submodules are marked `@moduledoc false`. Their names may change
 without being considered a breaking change, so do not call them directly from
@@ -162,9 +164,11 @@ for example, combines `NeoFaker.Internet.username/1`,
 A TLD is appended only when `:domain_type` is `:random`, because `:popular` and
 `:custom` domains are already complete.
 
-Each function has its own option schema and rejects unknown options. A function
-such as `NeoFaker.Internet.email/1` therefore extracts the options each helper
-accepts before forwarding them.
+Each function has its own option schema and rejects unknown options.
+`NeoFaker.Internet.email/1` therefore delegates to
+`NeoFaker.Internet.EmailGenerator`, which extracts only the options accepted by
+`NeoFaker.Internet.username/1`, `NeoFaker.Internet.domain_name/1`, and
+`NeoFaker.Internet.tld/1` before calling them.
 
 ### Locale-exclusive generators
 
@@ -275,6 +279,11 @@ The file location is determined by the locale and the domain module name. The
 last segment of the module name is lowercased, so data for `NeoFaker.Person`
 lives in the `person/` directory.
 
+`NeoFaker.Data.random_value/4` accepts either one map key or a list of keys.
+When given a list, it pools the values from every key and removes duplicates
+before picking one value, so a value listed under several keys is not
+over-represented.
+
 Submodules that load data must pass the domain module rather than `__MODULE__`.
 If `NeoFaker.Person.NameGenerator` passed its own module name, data would be
 looked up in a `namegenerator/` directory, which does not exist. Existing
@@ -292,17 +301,19 @@ Each request for a value causes `NeoFaker.Data` to perform the following steps:
 flowchart TD
     A(["Value requested"]) --> B{"Valid file name?"}
     B -->|No| X(["ArgumentError"])
-    B -->|Yes| C["Resolve locale"]
-    C --> D{"File exists for this locale?"}
-    D -->|Yes| E["Use locale file"]
-    D -->|No| F["Use :default file"]
-    E --> G{"Already cached?"}
-    F --> G
-    G -->|No| H["Read file, remove duplicates,<br/>store in cache"]
-    G -->|Yes| I["Read data from cache"]
-    H --> J["Pick a random value"]
-    I --> J
-    J --> K(["Return value"])
+    B -->|Yes| C{"Valid locale?"}
+    C -->|No| X
+    C -->|Yes| D["Resolve locale"]
+    D --> E{"File exists for this locale?"}
+    E -->|Yes| F["Use locale file"]
+    E -->|No| G["Use :default file"]
+    F --> H{"Already cached?"}
+    G --> H
+    H -->|No| I["Read file, remove duplicates,<br/>store in cache"]
+    H -->|Yes| J["Read data from cache"]
+    I --> K["Pick a random value"]
+    J --> K
+    K --> L(["Return value"])
 ```
 
 ### Caching
@@ -339,8 +350,8 @@ iex> NeoFaker.seed(12_345)
 :ok
 ```
 
-After seeding, the same sequence of calls produces the same results, with two
-exceptions:
+`NeoFaker.seed/1` seeds `:rand` with the `:exsss` algorithm. After seeding, the
+same sequence of calls produces the same results, with two exceptions:
 
 - **Cryptographic tokens.** `NeoFaker.Crypto.token/2` uses
   `:crypto.strong_rand_bytes/1`, which cannot be seeded. Hashes and UUIDs from

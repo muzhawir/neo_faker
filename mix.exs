@@ -129,6 +129,7 @@ defmodule NeoFaker.MixProject do
       "NeoFaker.Data.random_value/4",
       "NeoFaker.Gravatar.random/0",
       "NeoFaker.Helpers.Formatter",
+      "NeoFaker.Helpers.Validator",
       "NeoFaker.Internet.EmailGenerator",
       "NeoFaker.Internet.Generator",
       "NeoFaker.Internet.Generator.reserved_ipv4?/3",
